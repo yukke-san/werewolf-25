@@ -33,6 +33,24 @@ export default function GmDashboard() {
 
     return () => { supabase.removeChannel(channel); };
   }, [roomId]);
+  // ブラウザ（タブ）を閉じたら自動で部屋を解散（削除）する
+  useEffect(() => {
+    const handleClose = () => {
+      const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rooms?id=eq.${roomId}`;
+      const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+      fetch(url, {
+        method: 'DELETE',
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+        },
+        keepalive: true,
+      });
+    };
+
+    window.addEventListener('pagehide', handleClose);
+    return () => window.removeEventListener('pagehide', handleClose);
+  }, [roomId]);
 
   const handleStartGame = async () => {
     if (players.length === 0) return alert('参加者がいません');
