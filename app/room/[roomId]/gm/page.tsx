@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { supabase, ROLES, RoleId, assignYaminabeRoles, killPlayerWithChain } from '../../../lib/gameLogic';
+import { supabase, ROLES, RoleId, assignYaminabeRoles, killPlayerWithChain } from '../../../../lib/gameLogic';
 
 export default function GmDashboard() {
   const { roomId } = useParams<{ roomId: string }>();
