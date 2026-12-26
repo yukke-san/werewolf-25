@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { supabase, ROLES, RoleId, killPlayerWithChain } from '../../../lib/gameLogic';
+import { supabase, ROLES, RoleId, killPlayerWithChain } from '../../../../lib/gameLogic';
 
 export default function PlayerScreen() {
   const { roomId } = useParams<{ roomId: string }>();
