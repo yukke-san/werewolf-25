@@ -18,14 +18,18 @@ export default function HomePage() {
     if (!gmName.trim()) return alert('GMの名前を入力してください');
 
     const { data: existing } = await supabase.from('rooms').select('id').eq('id', createRoomId).single();
-    if (existing) return alert('その4桁の部屋番号はすでに使用されています');
+    if (existing) {
+      const ok = confirm(`部屋番号「${createRoomId}」はすでに残っています。\n以前の部屋を解散して、新しく作り直しますか？`);
+      if (!ok) return;
+      await supabase.from('rooms').delete().eq('id', createRoomId);
+    }
 
     const { error } = await supabase.from('rooms').insert({
       id: createRoomId,
       mode,
       gm_name: gmName.trim(),
     });
-    if (error) return alert('部屋の作成に失敗しました');
+    if (error) return alert('部屋の作成に失敗しました: ' + error.message);
 
     localStorage.setItem('userName', gmName.trim());
     router.push(`/room/${createRoomId}/gm`);
