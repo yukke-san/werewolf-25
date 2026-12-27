@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { supabase, ROLES, RoleId, assignYaminabeRoles, killPlayerWithChain } from '../../../../lib/gameLogic';
 
 export default function GmDashboard() {
   const { roomId } = useParams<{ roomId: string }>();
+  const router = useRouter();
   const [room, setRoom] = useState<any>(null);
   const [players, setPlayers] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
@@ -68,6 +69,25 @@ export default function GmDashboard() {
     return () => window.removeEventListener('pagehide', handleClose);
   }, [roomId]);
 
+  const handleDissolveRoom = async () => {
+    if (!confirm('本当に部屋を解散しますか？全プレイヤーが強制退出になります。')) return;
+    await supabase.from('rooms').delete().eq('id', roomId);
+    router.push('/');
+  };
+
+  const handleBanPlayer = async (player: any) => {
+    if (!confirm(`${player.name} をBAN（強制追放・再入室禁止）にしますか？`)) return;
+    const currentBanned: string[] = room.banned_names || [];
+    const updatedBanned = Array.from(new Set([...currentBanned, player.name]));
+
+    await supabase.from('rooms').update({ banned_names: updatedBanned }).eq('id', roomId);
+    await supabase.from('players').delete().eq('id', player.id);
+    await supabase.from('logs').insert({
+      room_id: roomId,
+      day: room.day,
+      message: `🚫 GM操作により ${player.name} がBAN（追放）されました`,
+    });
+  };
   const handleStartGame = async () => {
     if (players.length === 0) return alert('参加者がいません');
 
@@ -224,168 +244,6 @@ export default function GmDashboard() {
   const skipVoters = alivePlayers.filter((v) => v.vote_target_id === 'skip');
   const unvotedPlayers = alivePlayers.filter((v) => !v.vote_target_id);
   const votedCount = alivePlayers.filter((p) => p.vote_target_id).length;
-    return (
-    <div className="min-h-screen bg-slate-950 text-white p-4 md:p-6">
-      <div className="max-w-6xl mx-auto space-y-6">
-        <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-4">
-          <div>
-            <span className="text-xs px-2 py-1 rounded bg-amber-600 font-bold mr-2">GM管理画面</span>
-            <span className="text-xs px-2 py-1 rounded bg-purple-700 font-bold">
-              {room.mode === 'yaminabe' ? '闇鍋モード' : 'スタンダードモード'}
-            </span>
-            <h1 className="text-2xl font-bold mt-2">
-              部屋番号: <span className="font-mono text-amber-400 text-3xl">{room.id}</span>（参加者: {players.length}/25人）
-            </h1>
-          </div>
-          {room.status === 'playing' && (
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              <span className="text-base font-bold bg-slate-800 px-3 py-2 rounded-lg">
-                現在: {room.day}日目
-                {room.is_meeting && timeLeft !== null && (
-                  <span className={`ml-2 font-mono ${timeLeft <= 30 ? 'text-red-400 animate-pulse' : 'text-emerald-400'}`}>
-                    （残り {formatTime(timeLeft)}）
-                  </span>
-                )}
-              </span>
-
-              {!room.is_meeting && (
-                <select
-                  value={meetingMinutes}
-                  onChange={(e) => setMeetingMinutes(Number(e.target.value))}
-                  className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-sm font-bold"
-                >
-                  {[1, 2, 3, 4, 5, 7, 10].map((m) => (
-                    <option key={m} value={m}>{m}分</option>
-                  ))}
-                </select>
-              )}
-
-              <button
-                onClick={toggleMeeting}
-                className={`px-4 py-2 rounded-lg font-bold transition ${
-                  room.is_meeting
-                    ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                }`}
-              >
-                {room.is_meeting ? '会議を終了（結果公開）' : '会議を開始する'}
-              </button>
-              <button onClick={advanceDay} className="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-lg font-bold">
-                次の日へ進める
-              </button>
-            </div>
-          )}
-        </div>
-
-        {room.status === 'playing' && (
-          <div className="bg-slate-900 p-4 rounded-xl border border-sky-800/60 space-y-3">
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <div className="text-lg font-bold text-sky-400">
-                🗳️ 投票集計（投票済み: {votedCount} / {alivePlayers.length}人）
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={async () => {
-                    await supabase.from('rooms').update({ show_vote_result: !room.show_vote_result }).eq('id', roomId);
-                  }}
-                  className={`text-xs px-3 py-1.5 rounded font-bold border ${
-                    room.show_vote_result
-                      ? 'bg-emerald-700 border-emerald-500 text-white'
-                      : 'bg-slate-800 border-slate-700 text-slate-300'
-                  }`}
-                >
-                  {room.show_vote_result ? '👁️ 全員に結果公開中（非表示にする）' : '👁️‍🗨️ 全員に結果を公開する'}
-                </button>
-                <button
-                  onClick={async () => {
-                    await supabase.from('players').update({ vote_target_id: null }).eq('room_id', roomId);
-                    await supabase.from('rooms').update({ show_vote_result: false }).eq('id', roomId);
-                  }}
-                  className="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700"
-                >
-                  投票をリセット
-                </button>
-              </div>
-            </div>
-
-            {unvotedPlayers.length > 0 && (
-              <div className="text-xs text-slate-400">
-                未投票（終了時に自動でスキップ扱い）：{unvotedPlayers.map((p) => p.name).join('、')}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {voteRanking.map(({ target, count, voterNames }) => (
-                <div key={target.id} className="bg-slate-800 p-3 rounded-lg border border-slate-700 flex justify-between items-center gap-2">
-                  <div>
-                    <div className="font-bold text-base">
-                      {target.name} <span className="text-amber-400 ml-1">({count}票)</span>
-                    </div>
-                    <div className="text-xs text-slate-400 mt-0.5">投票者: {voterNames.join('、')}</div>
-                  </div>
-                  <button
-                    onClick={() => executeVote(target)}
-                    className="bg-red-600 hover:bg-red-500 px-3 py-1.5 rounded text-xs font-bold shrink-0"
-                  >
-                    処刑する
-                  </button>
-                </div>
-              ))}
-
-              {(skipVoters.length > 0 || unvotedPlayers.length > 0) && (
-                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-600 flex justify-between items-center gap-2">
-                  <div>
-                    <div className="font-bold text-base text-slate-200">
-                      ⏭️ スキップ <span className="text-sky-400 ml-1">({skipVoters.length}票{unvotedPlayers.length > 0 ? ` + 未投票${unvotedPlayers.length}` : ''})</span>
-                    </div>
-                    {skipVoters.length > 0 && (
-                      <div className="text-xs text-slate-400 mt-0.5">選択者: {skipVoters.map((v) => v.name).join('、')}</div>
-                    )}
-                  </div>
-                  <button
-                    onClick={executeSkip}
-                    className="bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded text-xs font-bold shrink-0"
-                  >
-                    処刑なしで確定
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {room.status === 'waiting' && (
-          <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
-            <div className="text-lg font-bold">ゲーム開始設定</div>
-            {room.mode === 'standard' ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                {(Object.keys(ROLES) as RoleId[]).map((roleKey) => (
-                  <div key={roleKey} className="bg-slate-800 p-3 rounded-lg flex justify-between items-center">
-                    <span className="text-sm font-bold">{ROLES[roleKey].name}</span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setCounts({ ...counts, [roleKey]: Math.max(0, counts[roleKey] - 1) })}
-                        className="w-7 h-7 bg-slate-700 rounded font-bold"
-                      >-</button>
-                      <span className="w-5 text-center font-mono">{counts[roleKey]}</span>
-                      <button
-                        onClick={() => setCounts({ ...counts, [roleKey]: counts[roleKey] + 1 })}
-                        className="w-7 h-7 bg-slate-700 rounded font-bold"
-                      >+</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-purple-300 text-sm">
-                ※闇鍋モードでは全12役職からランダムに配布されます（共有者・恋人は自動で2人1組セットになります）。
-              </p>
-            )}
-            <button onClick={handleStartGame} className="w-full bg-emerald-600 hover:bg-emerald-500 py-3 rounded-lg font-bold text-lg">
-              役職を配布してゲームを開始する（現在 {players.length}人）
-            </button>
-          </div>
-        )}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-slate-900 p-4 rounded-xl border border-slate-800">
             <div className="text-lg font-bold mb-3">参加者一覧（リアルタイム・全役職表示）</div>
@@ -421,12 +279,20 @@ export default function GmDashboard() {
                           )}
                         </td>
                         <td className="py-2.5 px-2 text-right">
-                          <button
-                            onClick={() => toggleAlive(p)}
-                            className={`px-3 py-1 rounded text-xs font-bold ${p.is_alive ? 'bg-red-600 hover:bg-red-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}`}
-                          >
-                            {p.is_alive ? '死亡にする' : '生存に戻す'}
-                          </button>
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              onClick={() => toggleAlive(p)}
+                              className={`px-2.5 py-1 rounded text-xs font-bold ${p.is_alive ? 'bg-red-600 hover:bg-red-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}`}
+                            >
+                              {p.is_alive ? '死亡' : '生存'}
+                            </button>
+                            <button
+                              onClick={() => handleBanPlayer(p)}
+                              className="px-2.5 py-1 rounded text-xs font-bold bg-slate-700 hover:bg-slate-600 text-red-300 border border-red-800/60"
+                            >
+                              BAN
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
