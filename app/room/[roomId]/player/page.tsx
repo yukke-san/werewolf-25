@@ -223,7 +223,6 @@ export default function PlayerScreen() {
           )}
         </div>
 
-        {/* 投票エリア（生存中のプレイヤーのみ表示） */}
         {room.status === 'playing' && me.is_alive && (
           <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-3">
             <h2 className="font-bold text-sky-400">🗳️ 処刑投票（{room.day}日目）</h2>
