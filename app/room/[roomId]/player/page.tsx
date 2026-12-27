@@ -138,7 +138,7 @@ export default function PlayerScreen() {
     return null;
   };
 
-  const handleVote = async () => {
+
       const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chatText.trim()) return;
@@ -154,7 +154,7 @@ export default function PlayerScreen() {
     });
     setChatText('');
   };
-
+const handleVote = async () => {
     if (!voteTarget) return alert('投票先を選択してください');
 
     if (voteTarget === 'skip') {
@@ -179,6 +179,7 @@ export default function PlayerScreen() {
     });
     setVoteTarget('');
   };
+
     const executeAbility = async () => {
     if (!selectedTarget) return alert('対象を選択してください');
     const target = players.find((p) => p.id === selectedTarget);
