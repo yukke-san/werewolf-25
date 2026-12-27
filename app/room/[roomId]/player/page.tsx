@@ -6,7 +6,7 @@ import { supabase, ROLES, RoleId, killPlayerWithChain } from '../../../../lib/ga
 export default function PlayerScreen() {
   const { roomId } = useParams<{ roomId: string }>();
   const router = useRouter();
- 　const [room, setRoom] = useState<any>(null);
+  const [room, setRoom] = useState<any>(null);
   const [players, setPlayers] = useState<any[]>([]);
   const [me, setMe] = useState<any>(null);
   const [hideAbility, setHideAbility] = useState(false);
@@ -76,22 +76,7 @@ export default function PlayerScreen() {
   }, [roomId]);
 
 
-  useEffect(() => {
-    fetchAll();
-    const channel = supabase
-      .channel(`player-${roomId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` }, fetchAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `room_id=eq.${roomId}` }, fetchAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}` }, fetchAll)
-      .subscribe();
-
-    const interval = setInterval(fetchAll, 3000);
-
-    return () => {
-      supabase.removeChannel(channel);
-      clearInterval(interval);
-    };
-  }, [roomId]);
+  
 
 
   useEffect(() => {
