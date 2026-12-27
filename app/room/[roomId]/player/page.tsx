@@ -380,7 +380,8 @@ export default function PlayerScreen() {
           </div>
         )}
 
-        {room.status === 'playing' && !isLocked && myRole && (
+                {room.status === 'playing' && !isLocked && myRole && !hideRole && (
+
           <>
             {!me.is_alive && me.pending_hunter && (
               <div className="bg-amber-900/80 border-2 border-amber-400 p-4 rounded-xl space-y-3">
