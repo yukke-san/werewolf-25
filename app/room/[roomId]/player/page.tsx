@@ -17,11 +17,12 @@ export default function PlayerScreen() {
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [actionResult, setActionResult] = useState<string | null>(null);
 
-  const fetchAll = async () => {
+    const fetchAll = async () => {
     const myId = localStorage.getItem('playerId');
 
-    const { data: r } = await supabase.from('rooms').select('*').eq('id', roomId).single();
-    if (!r) {
+    const { data: r, error } = await supabase.from('rooms').select('*').eq('id', roomId).single();
+    if (error || !r || r.status === 'dissolved') {
+      localStorage.removeItem('playerId');
       alert('部屋が解散されたか、存在しません。');
       router.push('/');
       return;
@@ -42,7 +43,6 @@ export default function PlayerScreen() {
     }
   };
 
-
   useEffect(() => {
     fetchAll();
     const channel = supabase
@@ -51,8 +51,14 @@ export default function PlayerScreen() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `room_id=eq.${roomId}` }, fetchAll)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    const interval = setInterval(fetchAll, 3000);
+
+    return () => {
+      supabase.removeChannel(channel);
+      clearInterval(interval);
+    };
   }, [roomId]);
+
 
   useEffect(() => {
     if (!room?.is_meeting || !room?.meeting_end_at) {
