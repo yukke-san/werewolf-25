@@ -10,6 +10,7 @@ export default function PlayerScreen() {
   const [me, setMe] = useState<any>(null);
   const [hideRole, setHideRole] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState('');
+  const [voteTarget, setVoteTarget] = useState('');
   const [actionResult, setActionResult] = useState<string | null>(null);
 
   const fetchAll = async () => {
@@ -59,6 +60,20 @@ export default function PlayerScreen() {
       return { label: 'パートナー', names: partner ? partner.name : 'なし' };
     }
     return null;
+  };
+
+  const handleVote = async () => {
+    if (!voteTarget) return alert('投票先を選択してください');
+    const target = players.find((p) => p.id === voteTarget);
+    if (!target) return;
+
+    await supabase.from('players').update({ vote_target_id: target.id }).eq('id', me.id);
+    await supabase.from('logs').insert({
+      room_id: roomId,
+      day: room.day,
+      message: `🗳️ ${me.name} が ${target.name} に投票しました`,
+    });
+    setVoteTarget('');
   };
 
   const executeAbility = async () => {
@@ -142,12 +157,19 @@ export default function PlayerScreen() {
     setSelectedTarget('');
   };
 
-    const allies = getAllies();
+  const allies = getAllies();
   const isLocked = !me.is_alive && !me.pending_hunter;
+  const currentVotedPlayer = me.vote_target_id ? players.find((p) => p.id === me.vote_target_id) : null;
 
-  return (
+    return (
     <div className={`min-h-screen p-4 transition-colors duration-500 ${!me.is_alive ? 'bg-red-950 text-red-50' : 'bg-slate-900 text-white'}`}>
       <div className="max-w-md mx-auto space-y-5">
+        {room.status === 'playing' && room.is_meeting && (
+          <div className="bg-emerald-800 border-2 border-emerald-400 p-3 rounded-xl text-center font-bold shadow-lg animate-pulse">
+            🗣️ {room.day}日目の会議中です！議論してください
+          </div>
+        )}
+
         {!me.is_alive && (
           <div className="bg-red-800 border-2 border-red-400 p-4 rounded-xl text-center font-bold shadow-lg">
             💀 あなたは死亡しました（通常操作はロックされています）
@@ -170,7 +192,7 @@ export default function PlayerScreen() {
           ) : (
             <div className="space-y-3 pt-2 border-t border-white/10">
               <div className="flex justify-between items-center">
-                <span className="text-xs opacity-75">あなたの役職・陣営</span>
+                <span className="text-xs opacity-75">あなたの役職・陣営（{room.day}日目）</span>
                 <button
                   onClick={() => setHideRole(!hideRole)}
                   className="text-xs bg-black/30 px-2.5 py-1 rounded border border-white/20"
@@ -200,6 +222,38 @@ export default function PlayerScreen() {
             </div>
           )}
         </div>
+
+        {/* 投票エリア（生存中のプレイヤーのみ表示） */}
+        {room.status === 'playing' && me.is_alive && (
+          <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-3">
+            <h2 className="font-bold text-sky-400">🗳️ 処刑投票（{room.day}日目）</h2>
+            {currentVotedPlayer && (
+              <div className="bg-sky-950 border border-sky-500 p-2.5 rounded-lg text-sm font-bold text-sky-200">
+                現在の投票先：{currentVotedPlayer.name}（変更する場合は再選択してください）
+              </div>
+            )}
+            <select
+              value={voteTarget}
+              onChange={(e) => setVoteTarget(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white"
+            >
+              <option value="">-- 投票する生存者を選択 --</option>
+              {alivePlayers
+                .filter((p) => p.id !== me.id)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
+            <button
+              onClick={handleVote}
+              className="w-full bg-sky-600 hover:bg-sky-500 py-3 rounded-lg font-bold"
+            >
+              投票を確定する
+            </button>
+          </div>
+        )}
 
         {room.status === 'playing' && !isLocked && myRole && (
           <>
