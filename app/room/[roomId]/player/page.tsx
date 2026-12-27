@@ -1,31 +1,46 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { supabase, ROLES, RoleId, assignYaminabeRoles, killPlayerWithChain } from '../../../../lib/gameLogic';
+import { supabase, ROLES, RoleId, killPlayerWithChain } from '../../../../lib/gameLogic';
 
-export default function GmDashboard() {
+export default function PlayerDashboard() {
   const { roomId } = useParams<{ roomId: string }>();
   const router = useRouter();
   const [room, setRoom] = useState<any>(null);
   const [players, setPlayers] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
   const [messages, setMessages] = useState<any[]>([]);
-  const [gmChatText, setGmChatText] = useState('');
-  const [gmChatChannel, setGmChatChannel] = useState<'wolf' | 'heaven'>('wolf');
-  const [meetingMinutes, setMeetingMinutes] = useState<number>(3);
+  const [me, setMe] = useState<any>(null);
+  const [chatText, setChatText] = useState('');
+  const [voteTarget, setVoteTarget] = useState('');
+  const [selectedTarget, setSelectedTarget] = useState('');
+  const [actionResult, setActionResult] = useState<string | null>(null);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
-  const [counts, setCounts] = useState<Record<RoleId, number>>({
-    villager: 0, seer: 0, medium: 0, bodyguard: 0, hunter: 0, dictator: 0, freemason: 0,
-    werewolf: 0, insider: 0, traitor: 0, fox: 0, lover: 0,
-  });
 
   const fetchAll = async () => {
+    const myId = localStorage.getItem('playerId');
     const { data: r } = await supabase.from('rooms').select('*').eq('id', roomId).single();
+    if (r) {
+      if (r.status === 'dissolved') {
+        alert('GMによって部屋が解散されました');
+        router.push('/');
+        return;
+      }
+      setRoom(r);
+    }
+
     const { data: p } = await supabase.from('players').select('*').eq('room_id', roomId).order('created_at');
+    if (p) {
+      setPlayers(p);
+      if (myId) {
+        const foundMe = p.find((item: any) => item.id === myId);
+        if (foundMe) setMe(foundMe);
+      }
+    }
+
     const { data: l } = await supabase.from('logs').select('*').eq('room_id', roomId).order('created_at', { ascending: false });
-    if (r) setRoom(r);
-    if (p) setPlayers(p);
     if (l) setLogs(l);
+
     const { data: m } = await supabase.from('messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true });
     if (m) setMessages(m);
   };
@@ -33,7 +48,7 @@ export default function GmDashboard() {
   useEffect(() => {
     fetchAll();
     const channel = supabase
-      .channel(`gm-${roomId}`)
+      .channel(`player-${roomId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `room_id=eq.${roomId}` }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'logs', filter: `room_id=eq.${roomId}` }, fetchAll)
@@ -62,11 +77,7 @@ export default function GmDashboard() {
     return () => clearInterval(timer);
   }, [room?.is_meeting, room?.meeting_end_at]);
 
-  const handleDissolveRoom = async () => {
-    if (!confirm('本当に部屋を解散しますか？全プレイヤーが強制退出になります。')) return;
-    await supabase.from('rooms').update({ status: 'dissolved' }).eq('id', roomId);
-    window.location.href = '/';
-  };
+
 
 
   if (!room || !me) return <div className="p-8 text-white bg-slate-900 min-h-screen">読み込み中...</div>;
