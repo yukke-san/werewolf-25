@@ -2,10 +2,13 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { supabase, ROLES, RoleId, killPlayerWithChain } from '../../../../lib/gameLogic';
+import { useParams, useRouter } from 'next/navigation';
+import { supabase, ROLES, RoleId, killPlayerWithChain } from '../../../../lib/gameLogic';
 
 export default function PlayerScreen() {
   const { roomId } = useParams<{ roomId: string }>();
-  const [room, setRoom] = useState<any>(null);
+  const router = useRouter();
+ = useState<any>(null);
   const [players, setPlayers] = useState<any[]>([]);
   const [me, setMe] = useState<any>(null);
   const [hideRole, setHideRole] = useState(false);
@@ -16,14 +19,29 @@ export default function PlayerScreen() {
 
   const fetchAll = async () => {
     const myId = localStorage.getItem('playerId');
+
     const { data: r } = await supabase.from('rooms').select('*').eq('id', roomId).single();
+    if (!r) {
+      alert('部屋が解散されたか、存在しません。');
+      router.push('/');
+      return;
+    }
+
     const { data: p } = await supabase.from('players').select('*').eq('room_id', roomId).order('created_at');
-    if (r) setRoom(r);
+    setRoom(r);
     if (p) {
       setPlayers(p);
-      setMe(p.find((x) => x.id === myId) || null);
+      const foundMe = p.find((x) => x.id === myId) || null;
+      if (myId && !foundMe) {
+        localStorage.removeItem('playerId');
+        alert('GMにより部屋から強制退出させられました。');
+        router.push('/');
+        return;
+      }
+      setMe(foundMe);
     }
   };
+
 
   useEffect(() => {
     fetchAll();
