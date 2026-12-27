@@ -10,6 +10,7 @@ export default function PlayerScreen() {
   const [players, setPlayers] = useState<any[]>([]);
   const [me, setMe] = useState<any>(null);
   const [hideAbility, setHideAbility] = useState(false);
+  const [hideRole, setHideRole] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState('');
   const [voteTarget, setVoteTarget] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
