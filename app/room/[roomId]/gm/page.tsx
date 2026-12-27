@@ -69,11 +69,15 @@ export default function GmDashboard() {
     return () => window.removeEventListener('pagehide', handleClose);
   }, [roomId]);
 
-  const handleDissolveRoom = async () => {
+    const handleDissolveRoom = async () => {
     if (!confirm('本当に部屋を解散しますか？全プレイヤーが強制退出になります。')) return;
-    await supabase.from('rooms').delete().eq('id', roomId);
-    router.push('/');
+    await supabase.from('rooms').update({ status: 'dissolved' }).eq('id', roomId);
+    setTimeout(async () => {
+      await supabase.from('rooms').delete().eq('id', roomId);
+      router.push('/');
+    }, 500);
   };
+
 
   
   const handleKickPlayer = async (player: any) => {
