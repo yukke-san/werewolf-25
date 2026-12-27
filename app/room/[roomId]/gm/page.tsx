@@ -557,7 +557,7 @@ if (m) setMessages(m);
                               {p.is_alive ? '死亡' : '生存'}
                             </button>
                             <button
-                              onClick={() => handleBanPlayer(p)}
+                              onClick={() => handleKickPlayer(p)}
                               className="px-2.5 py-1 rounded text-xs font-bold bg-slate-700 hover:bg-slate-600 text-red-300 border border-red-800/60"
                             >
                               強制退出
