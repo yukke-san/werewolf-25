@@ -1,7 +1,5 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
-import { supabase, ROLES, RoleId, killPlayerWithChain } from '../../../../lib/gameLogic';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase, ROLES, RoleId, killPlayerWithChain } from '../../../../lib/gameLogic';
 
