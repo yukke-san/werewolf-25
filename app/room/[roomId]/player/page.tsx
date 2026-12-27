@@ -11,7 +11,7 @@ export default function PlayerScreen() {
  = useState<any>(null);
   const [players, setPlayers] = useState<any[]>([]);
   const [me, setMe] = useState<any>(null);
-  const [hideRole, setHideRole] = useState(false);
+  const [hideAbility, setHideAbility] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState('');
   const [voteTarget, setVoteTarget] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
@@ -380,7 +380,7 @@ export default function PlayerScreen() {
           </div>
         )}
 
-                {room.status === 'playing' && !isLocked && myRole && !hideRole && (
+                {room.status === 'playing' && !isLocked && myRole && (
 
           <>
             {!me.is_alive && me.pending_hunter && (
@@ -404,45 +404,63 @@ export default function PlayerScreen() {
 
             {me.is_alive && ['seer', 'medium', 'bodyguard', 'dictator', 'werewolf'].includes(myRole.id) && (
               <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-3">
-                <div className="font-bold text-amber-400">能力を実行する（昼夜問わず実行可能）</div>
+                         {me.is_alive && ['seer', 'medium', 'bodyguard', 'dictator', 'werewolf'].includes(myRole.id) && (
+           <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-3">
+             <div className="flex justify-between items-center">
+               <div className="font-bold text-amber-400">能力を実行する</div>
+               <button
+                 onClick={() => setHideAbility(!hideAbility)}
+                 className="text-xs bg-black/30 px-2.5 py-1 rounded border border-white/20"
+               >
+                 {hideAbility ? '能力を表示する' : '能力を隠す'}
+               </button>
+             </div>
 
-                {actionResult && (
-                  <div className="bg-indigo-950 border border-indigo-400 p-3 rounded-lg text-sm font-bold text-indigo-200">
-                    {actionResult}
-                  </div>
-                )}
+             {hideAbility ? (
+               <div className="bg-black/30 p-3 rounded-lg text-center text-xs opacity-60">
+                 （能力・占い結果は非表示になっています）
+               </div>
+             ) : (
+               <>
+                 {actionResult && (
+                   <div className="bg-indigo-950 border border-indigo-400 p-3 rounded-lg text-sm font-bold text-indigo-200">
+                     {actionResult}
+                   </div>
+                 )}
 
-                {(myRole.id === 'dictator' && me.used_dictator) || (myRole.id !== 'dictator' && me.used_ability_today) ? (
-                  <p className="text-sm text-slate-400">
-                    {myRole.id === 'dictator' ? '※独裁権はすでに使用済みです' : '※本日の能力はすでに実行済みです'}
-                  </p>
-                ) : (
-                  <>
-                    <select
-                      value={selectedTarget}
-                      onChange={(e) => setSelectedTarget(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white"
-                    >
-                      <option value="">-- 対象を選択 --</option>
-                      {(myRole.id === 'medium' ? deadPlayers : alivePlayers.filter((p) => (myRole.id === 'bodyguard' ? p.id !== me.id : true))).map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </select>
-                    <button
-                      onClick={executeAbility}
-                      className="w-full bg-amber-600 hover:bg-amber-500 py-3 rounded-lg font-bold"
-                    >
-                      {myRole.id === 'seer' && '占う'}
-                      {myRole.id === 'medium' && '霊媒する'}
-                      {myRole.id === 'bodyguard' && '護衛する'}
-                      {myRole.id === 'dictator' && '独裁権を行使する（即時処刑）'}
-                      {myRole.id === 'werewolf' && '襲撃する'}
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </>
+                 {(myRole.id === 'dictator' && me.used_dictator) || (myRole.id !== 'dictator' && me.used_ability_today) ? (
+                   <p className="text-sm text-slate-400">
+                     {myRole.id === 'dictator' ? '※独裁権はすでに使用済みです' : '※本日の能力はすでに実行済みです'}
+                   </p>
+                 ) : (
+                   <>
+                     <select
+                       value={selectedTarget}
+                       onChange={(e) => setSelectedTarget(e.target.value)}
+                       className="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white"
+                     >
+                       <option value="">-- 対象を選択 --</option>
+                       {(myRole.id === 'medium' ? deadPlayers : alivePlayers.filter((p) => (myRole.id === 'bodyguard' ? p.id !== me.id : true))).map((p) => (
+                         <option key={p.id} value={p.id}>{p.name}</option>
+                       ))}
+                     </select>
+                     <button
+                       onClick={executeAbility}
+                       className="w-full bg-amber-600 hover:bg-amber-500 py-3 rounded-lg font-bold"
+                     >
+                       {myRole.id === 'seer' && '占う'}
+                       {myRole.id === 'medium' && '霊媒する'}
+                       {myRole.id === 'bodyguard' && '護衛する'}
+                       {myRole.id === 'dictator' && '独裁権を行使する（即時処刑）'}
+                       {myRole.id === 'werewolf' && '襲撃する'}
+                     </button>
+                   </>
+                 )}
+               </>
+             )}
+           </div>
+         )}
+
         )}
 
         <div className={`p-4 rounded-xl border ${!me.is_alive ? 'bg-red-900/40 border-red-800' : 'bg-slate-800 border-slate-700'}`}>
