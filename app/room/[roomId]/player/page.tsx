@@ -19,33 +19,63 @@ export default function PlayerScreen() {
   const [messages, setMessages] = useState<any[]>([]);
   const [chatText, setChatText] = useState('');
 
-    const fetchAll = async () => {
+      const kickToHome = (msg: string) => {
+    localStorage.removeItem('playerId');
+    alert(msg);
+    window.location.href = '/';
+  };
+
+  const fetchAll = async () => {
     const myId = localStorage.getItem('playerId');
 
     const { data: r, error } = await supabase.from('rooms').select('*').eq('id', roomId).single();
     if (error || !r || r.status === 'dissolved') {
-      localStorage.removeItem('playerId');
-      alert('部屋が解散されたか、存在しません。');
-      router.push('/');
+      kickToHome('部屋が解散されました。');
       return;
     }
 
     const { data: p } = await supabase.from('players').select('*').eq('room_id', roomId).order('created_at');
     const { data: m } = await supabase.from('messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true });
-if (m) setMessages(m);
-      setRoom(r);
+    setRoom(r);
+    if (m) setMessages(m);
     if (p) {
       setPlayers(p);
       const foundMe = p.find((x) => x.id === myId) || null;
       if (myId && !foundMe) {
-        localStorage.removeItem('playerId');
-        alert('GMにより部屋から強制退出させられました。');
-        router.push('/');
+        kickToHome('GMにより部屋から強制退出させられました。');
         return;
       }
       setMe(foundMe);
     }
   };
+
+  useEffect(() => {
+    fetchAll();
+    const channel = supabase
+      .channel(`player-${roomId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` },
+        (payload: any) => {
+          if (payload.eventType === 'DELETE' || payload.new?.status === 'dissolved') {
+            kickToHome('部屋が解散されました。');
+            return;
+          }
+          fetchAll();
+        }
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `room_id=eq.${roomId}` }, fetchAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}` }, fetchAll)
+      .subscribe();
+
+    const interval = setInterval(fetchAll, 1000);
+
+    return () => {
+      supabase.removeChannel(channel);
+      clearInterval(interval);
+    };
+  }, [roomId]);
+
 
   useEffect(() => {
     fetchAll();
