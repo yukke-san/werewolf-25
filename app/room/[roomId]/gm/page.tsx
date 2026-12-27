@@ -92,7 +92,8 @@ if (m) setMessages(m);
       day: room.day,
       message: `🚪 GM操作により ${player.name} が強制退出しました`,
     });
-      const sendGmMessage = async (e: React.FormEvent) => {
+  };
+    const sendGmMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!gmChatText.trim()) return;
     await supabase.from('messages').insert({
@@ -104,7 +105,6 @@ if (m) setMessages(m);
     setGmChatText('');
   };
 
-  };
 
 
   
