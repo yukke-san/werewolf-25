@@ -232,6 +232,33 @@ export default function PlayerScreen() {
   return (
     <div className={`min-h-screen p-4 transition-colors duration-500 ${!me.is_alive ? 'bg-red-950 text-red-50' : 'bg-slate-900 text-white'}`}>
       <div className="max-w-md mx-auto space-y-5">
+             {room.status === 'finished' && room.winner && (
+          <div className="bg-gradient-to-b from-amber-800 to-slate-900 border-2 border-amber-400 p-5 rounded-xl space-y-4 shadow-xl">
+            <div className="text-center">
+              <div className="text-xs font-bold text-amber-200">GAME SET</div>
+              <div className="text-2xl font-extrabold text-white mt-1">🏆 {room.winner} の勝利！</div>
+            </div>
+            <div className="border-t border-amber-400/30 pt-3 space-y-2">
+              <div className="text-xs font-bold text-amber-300 text-center">📋 全プレイヤーの役職公開</div>
+              {players.map((p) => {
+                const rInfo = p.role ? ROLES[p.role as RoleId] : null;
+                return (
+                  <div key={p.id} className="flex justify-between items-center bg-black/40 px-3 py-2 rounded-lg text-sm">
+                    <div className="flex items-center gap-2">
+                      <span>{p.is_alive ? '🟢' : '💀'}</span>
+                      <span className="font-bold">{p.name}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="font-bold text-amber-300">{rInfo?.name || '不明'}</span>
+                      <span className="text-xs text-slate-400 ml-1">({rInfo?.team})</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {room.status === 'playing' && room.is_meeting && (
           <div className={`border-2 p-3 rounded-xl text-center font-bold shadow-lg ${
             timeLeft !== null && timeLeft <= 30
