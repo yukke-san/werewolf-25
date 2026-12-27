@@ -11,6 +11,7 @@ export default function PlayerScreen() {
   const [hideRole, setHideRole] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState('');
   const [voteTarget, setVoteTarget] = useState('');
+  const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [actionResult, setActionResult] = useState<string | null>(null);
 
   const fetchAll = async () => {
@@ -34,6 +35,23 @@ export default function PlayerScreen() {
 
     return () => { supabase.removeChannel(channel); };
   }, [roomId]);
+
+  useEffect(() => {
+    if (!room?.is_meeting || !room?.meeting_end_at) {
+      setTimeLeft(null);
+      return;
+    }
+    const updateTimer = () => {
+      const diff = Math.max(0, Math.floor((new Date(room.meeting_end_at).getTime() - Date.now()) / 1000));
+      setTimeLeft(diff);
+      if (diff === 0 && me?.is_alive && !me?.vote_target_id) {
+        supabase.from('players').update({ vote_target_id: 'skip' }).eq('id', me.id);
+      }
+    };
+    updateTimer();
+    const timer = setInterval(updateTimer, 1000);
+    return () => clearInterval(timer);
+  }, [room?.is_meeting, room?.meeting_end_at, me?.id, me?.is_alive, me?.vote_target_id]);
 
   if (!room || !me) return <div className="p-8 text-white bg-slate-900 min-h-screen">読み込み中...</div>;
 
@@ -64,6 +82,18 @@ export default function PlayerScreen() {
 
   const handleVote = async () => {
     if (!voteTarget) return alert('投票先を選択してください');
+
+    if (voteTarget === 'skip') {
+      await supabase.from('players').update({ vote_target_id: 'skip' }).eq('id', me.id);
+      await supabase.from('logs').insert({
+        room_id: roomId,
+        day: room.day,
+        message: `⏭️ ${me.name} が「スキップ」に投票しました`,
+      });
+      setVoteTarget('');
+      return;
+    }
+
     const target = players.find((p) => p.id === voteTarget);
     if (!target) return;
 
@@ -75,8 +105,7 @@ export default function PlayerScreen() {
     });
     setVoteTarget('');
   };
-
-  const executeAbility = async () => {
+    const executeAbility = async () => {
     if (!selectedTarget) return alert('対象を選択してください');
     const target = players.find((p) => p.id === selectedTarget);
     if (!target) return;
@@ -157,19 +186,68 @@ export default function PlayerScreen() {
     setSelectedTarget('');
   };
 
+  const formatTime = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
   const allies = getAllies();
   const isLocked = !me.is_alive && !me.pending_hunter;
-  const currentVotedPlayer = me.vote_target_id ? players.find((p) => p.id === me.vote_target_id) : null;
+  const currentVoteLabel =
+    me.vote_target_id === 'skip'
+      ? '⏭️ スキップ'
+      : me.vote_target_id
+      ? players.find((p) => p.id === me.vote_target_id)?.name
+      : null;
 
-    return (
+  const publicVoteRanking = alivePlayers
+    .map((target) => ({
+      target,
+      count: alivePlayers.filter((v) => v.vote_target_id === target.id).length,
+    }))
+    .filter((item) => item.count > 0)
+    .sort((a, b) => b.count - a.count);
+
+  const publicSkipCount = alivePlayers.filter((v) => v.vote_target_id === 'skip' || !v.vote_target_id).length;
+
+  return (
     <div className={`min-h-screen p-4 transition-colors duration-500 ${!me.is_alive ? 'bg-red-950 text-red-50' : 'bg-slate-900 text-white'}`}>
       <div className="max-w-md mx-auto space-y-5">
         {room.status === 'playing' && room.is_meeting && (
-          <div className="bg-emerald-800 border-2 border-emerald-400 p-3 rounded-xl text-center font-bold shadow-lg animate-pulse">
-            🗣️ {room.day}日目の会議中です！議論してください
+          <div className={`border-2 p-3 rounded-xl text-center font-bold shadow-lg ${
+            timeLeft !== null && timeLeft <= 30
+              ? 'bg-amber-900 border-amber-400 animate-pulse'
+              : 'bg-emerald-800 border-emerald-400'
+          }`}>
+            <div>🗣️ {room.day}日目の会議中です！議論してください</div>
+            {timeLeft !== null && (
+              <div className="text-2xl font-mono mt-1 text-amber-300">
+                {timeLeft > 0 ? `残り時間 ${formatTime(timeLeft)}` : '⏰ 会議時間終了！'}
+              </div>
+            )}
           </div>
         )}
 
+        {room.status === 'playing' && room.show_vote_result && (
+          <div className="bg-sky-950 border-2 border-sky-400 p-4 rounded-xl space-y-2.5 shadow-lg">
+            <div className="font-bold text-sky-300 text-center text-base">
+              📊 {room.day}日目の投票結果（全体得票数）
+            </div>
+            <div className="space-y-1.5">
+              {publicVoteRanking.map(({ target, count }) => (
+                <div key={target.id} className="flex justify-between items-center bg-black/40 px-3 py-2 rounded-lg text-sm">
+                  <span className="font-bold">{target.name}</span>
+                  <span className="font-mono font-extrabold text-amber-300">{count} 票</span>
+                </div>
+              ))}
+              <div className="flex justify-between items-center bg-black/40 px-3 py-2 rounded-lg text-sm">
+                <span className="font-bold text-slate-300">⏭️ スキップ（未投票含む）</span>
+                <span className="font-mono font-extrabold text-sky-300">{publicSkipCount} 票</span>
+              </div>
+            </div>
+          </div>
+        )}
         {!me.is_alive && (
           <div className="bg-red-800 border-2 border-red-400 p-4 rounded-xl text-center font-bold shadow-lg">
             💀 あなたは死亡しました（通常操作はロックされています）
@@ -225,18 +303,21 @@ export default function PlayerScreen() {
 
         {room.status === 'playing' && me.is_alive && (
           <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-3">
-            <h2 className="font-bold text-sky-400">🗳️ 処刑投票（{room.day}日目）</h2>
-            {currentVotedPlayer && (
+            <div className="font-bold text-sky-400">🗳️ 処刑投票（{room.day}日目）</div>
+            {currentVoteLabel ? (
               <div className="bg-sky-950 border border-sky-500 p-2.5 rounded-lg text-sm font-bold text-sky-200">
-                現在の投票先：{currentVotedPlayer.name}（変更する場合は再選択してください）
+                現在の投票先：{currentVoteLabel}（変更する場合は再選択してください）
               </div>
+            ) : (
+              <p className="text-xs text-slate-400">※未投票のまま会議が終了すると自動で「スキップ」になります</p>
             )}
             <select
               value={voteTarget}
               onChange={(e) => setVoteTarget(e.target.value)}
               className="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white"
             >
-              <option value="">-- 投票する生存者を選択 --</option>
+              <option value="">-- 投票先を選択 --</option>
+              <option value="skip">⏭️ スキップ（投票しない）</option>
               {alivePlayers
                 .filter((p) => p.id !== me.id)
                 .map((p) => (
@@ -258,7 +339,7 @@ export default function PlayerScreen() {
           <>
             {!me.is_alive && me.pending_hunter && (
               <div className="bg-amber-900/80 border-2 border-amber-400 p-4 rounded-xl space-y-3">
-                <h2 className="font-bold text-amber-200">🔫 ハンター能力発動：道連れにする対象を1人選んでください</h2>
+                <div className="font-bold text-amber-200">🔫 ハンター能力発動：道連れにする対象を1人選んでください</div>
                 <select
                   value={selectedTarget}
                   onChange={(e) => setSelectedTarget(e.target.value)}
@@ -277,7 +358,7 @@ export default function PlayerScreen() {
 
             {me.is_alive && ['seer', 'medium', 'bodyguard', 'dictator', 'werewolf'].includes(myRole.id) && (
               <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-3">
-                <h2 className="font-bold text-amber-400">能力を実行する（昼夜問わず実行可能）</h2>
+                <div className="font-bold text-amber-400">能力を実行する（昼夜問わず実行可能）</div>
 
                 {actionResult && (
                   <div className="bg-indigo-950 border border-indigo-400 p-3 rounded-lg text-sm font-bold text-indigo-200">
@@ -319,7 +400,7 @@ export default function PlayerScreen() {
         )}
 
         <div className={`p-4 rounded-xl border ${!me.is_alive ? 'bg-red-900/40 border-red-800' : 'bg-slate-800 border-slate-700'}`}>
-          <h2 className="font-bold mb-3">生存しているプレイヤー（{alivePlayers.length}人）</h2>
+          <div className="font-bold mb-3">生存しているプレイヤー（{alivePlayers.length}人）</div>
           <div className="grid grid-cols-2 gap-2">
             {alivePlayers.map((p) => (
               <div key={p.id} className="bg-black/25 px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
