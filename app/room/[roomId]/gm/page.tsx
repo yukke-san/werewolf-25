@@ -8,6 +8,8 @@ export default function GmDashboard() {
   const [room, setRoom] = useState<any>(null);
   const [players, setPlayers] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
+  const [meetingMinutes, setMeetingMinutes] = useState<number>(3);
+  const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [counts, setCounts] = useState<Record<RoleId, number>>({
     villager: 0, seer: 0, medium: 0, bodyguard: 0, hunter: 0, dictator: 0, freemason: 0,
     werewolf: 0, insider: 0, traitor: 0, fox: 0, lover: 0,
@@ -33,6 +35,20 @@ export default function GmDashboard() {
 
     return () => { supabase.removeChannel(channel); };
   }, [roomId]);
+
+  useEffect(() => {
+    if (!room?.is_meeting || !room?.meeting_end_at) {
+      setTimeLeft(null);
+      return;
+    }
+    const updateTimer = () => {
+      const diff = Math.max(0, Math.floor((new Date(room.meeting_end_at).getTime() - Date.now()) / 1000));
+      setTimeLeft(diff);
+    };
+    updateTimer();
+    const timer = setInterval(updateTimer, 1000);
+    return () => clearInterval(timer);
+  }, [room?.is_meeting, room?.meeting_end_at]);
 
   useEffect(() => {
     const handleClose = () => {
@@ -90,20 +106,49 @@ export default function GmDashboard() {
       }
     }
 
-    await supabase.from('rooms').update({ status: 'playing', role_counts: counts, is_meeting: false }).eq('id', roomId);
+    await supabase.from('rooms').update({
+      status: 'playing',
+      role_counts: counts,
+      is_meeting: false,
+      meeting_end_at: null,
+      show_vote_result: false,
+    }).eq('id', roomId);
     await supabase.from('logs').insert({ room_id: roomId, day: 1, message: '🎮 ゲームが開始されました（役職配布完了）' });
   };
 
   const toggleMeeting = async () => {
     const nextMeetingState = !room.is_meeting;
-    await supabase.from('rooms').update({ is_meeting: nextMeetingState }).eq('id', roomId);
-    await supabase.from('logs').insert({
-      room_id: roomId,
-      day: room.day,
-      message: nextMeetingState
-        ? `🗣️ ${room.day}日目の会議が開始されました`
-        : `🔔 ${room.day}日目の会議が終了しました`,
-    });
+    if (nextMeetingState) {
+      const endAt = new Date(Date.now() + meetingMinutes * 60 * 1000).toISOString();
+      await supabase.from('rooms').update({
+        is_meeting: true,
+        meeting_end_at: endAt,
+        show_vote_result: false,
+      }).eq('id', roomId);
+      await supabase.from('logs').insert({
+        room_id: roomId,
+        day: room.day,
+        message: `🗣️ ${room.day}日目の会議が開始されました（制限時間: ${meetingMinutes}分）`,
+      });
+    } else {
+      await supabase
+        .from('players')
+        .update({ vote_target_id: 'skip' })
+        .eq('room_id', roomId)
+        .eq('is_alive', true)
+        .is('vote_target_id', null);
+
+      await supabase.from('rooms').update({
+        is_meeting: false,
+        meeting_end_at: null,
+        show_vote_result: true,
+      }).eq('id', roomId);
+      await supabase.from('logs').insert({
+        room_id: roomId,
+        day: room.day,
+        message: `🔔 ${room.day}日目の会議が終了しました（全体の投票結果を公開中）`,
+      });
+    }
   };
 
   const toggleAlive = async (player: any) => {
@@ -123,6 +168,18 @@ export default function GmDashboard() {
     if (!confirm(`${target.name} を投票で処刑しますか？`)) return;
     await killPlayerWithChain(roomId, room.day, target.id, '投票による処刑');
     await supabase.from('players').update({ vote_target_id: null }).eq('room_id', roomId);
+    await supabase.from('rooms').update({ show_vote_result: false }).eq('id', roomId);
+  };
+
+  const executeSkip = async () => {
+    if (!confirm('今回はスキップ（処刑なし）で確定しますか？')) return;
+    await supabase.from('logs').insert({
+      room_id: roomId,
+      day: room.day,
+      message: `⏭️ ${room.day}日目の投票はスキップ（処刑なし）となりました`,
+    });
+    await supabase.from('players').update({ vote_target_id: null }).eq('room_id', roomId);
+    await supabase.from('rooms').update({ show_vote_result: false }).eq('id', roomId);
   };
 
   const advanceDay = async () => {
@@ -138,8 +195,19 @@ export default function GmDashboard() {
       vote_target_id: null,
     }).eq('room_id', roomId);
 
-    await supabase.from('rooms').update({ day: nextDay, is_meeting: false }).eq('id', roomId);
+    await supabase.from('rooms').update({
+      day: nextDay,
+      is_meeting: false,
+      meeting_end_at: null,
+      show_vote_result: false,
+    }).eq('id', roomId);
     await supabase.from('logs').insert({ room_id: roomId, day: nextDay, message: `🌅 ${nextDay}日目の朝を迎えました` });
+  };
+
+  const formatTime = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
   if (!room) return <div className="p-8 text-white bg-slate-950 min-h-screen">読み込み中...</div>;
@@ -152,9 +220,11 @@ export default function GmDashboard() {
     })
     .filter((item) => item.count > 0)
     .sort((a, b) => b.count - a.count);
-  const votedCount = alivePlayers.filter((p) => p.vote_target_id).length;
 
-  return (
+  const skipVoters = alivePlayers.filter((v) => v.vote_target_id === 'skip');
+  const unvotedPlayers = alivePlayers.filter((v) => !v.vote_target_id);
+  const votedCount = alivePlayers.filter((p) => p.vote_target_id).length;
+    return (
     <div className="min-h-screen bg-slate-950 text-white p-4 md:p-6">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-4">
@@ -170,8 +240,26 @@ export default function GmDashboard() {
           {room.status === 'playing' && (
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <span className="text-base font-bold bg-slate-800 px-3 py-2 rounded-lg">
-                現在: {room.day}日目 {room.is_meeting ? '（🗣️ 会議中）' : ''}
+                現在: {room.day}日目
+                {room.is_meeting && timeLeft !== null && (
+                  <span className={`ml-2 font-mono ${timeLeft <= 30 ? 'text-red-400 animate-pulse' : 'text-emerald-400'}`}>
+                    （残り {formatTime(timeLeft)}）
+                  </span>
+                )}
               </span>
+
+              {!room.is_meeting && (
+                <select
+                  value={meetingMinutes}
+                  onChange={(e) => setMeetingMinutes(Number(e.target.value))}
+                  className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-2 text-sm font-bold"
+                >
+                  {[1, 2, 3, 4, 5, 7, 10].map((m) => (
+                    <option key={m} value={m}>{m}分</option>
+                  ))}
+                </select>
+              )}
+
               <button
                 onClick={toggleMeeting}
                 className={`px-4 py-2 rounded-lg font-bold transition ${
@@ -180,7 +268,7 @@ export default function GmDashboard() {
                     : 'bg-emerald-600 hover:bg-emerald-500 text-white'
                 }`}
               >
-                {room.is_meeting ? '会議を終了する' : '会議を開始する'}
+                {room.is_meeting ? '会議を終了（結果公開）' : '会議を開始する'}
               </button>
               <button onClick={advanceDay} className="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-lg font-bold">
                 次の日へ進める
@@ -191,47 +279,84 @@ export default function GmDashboard() {
 
         {room.status === 'playing' && (
           <div className="bg-slate-900 p-4 rounded-xl border border-sky-800/60 space-y-3">
-            <div className="flex justify-between items-center">
-              <h2 className="text-lg font-bold text-sky-400">
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <div className="text-lg font-bold text-sky-400">
                 🗳️ 投票集計（投票済み: {votedCount} / {alivePlayers.length}人）
-              </h2>
-              <button
-                onClick={async () => {
-                  await supabase.from('players').update({ vote_target_id: null }).eq('room_id', roomId);
-                }}
-                className="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700"
-              >
-                投票をリセット
-              </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={async () => {
+                    await supabase.from('rooms').update({ show_vote_result: !room.show_vote_result }).eq('id', roomId);
+                  }}
+                  className={`text-xs px-3 py-1.5 rounded font-bold border ${
+                    room.show_vote_result
+                      ? 'bg-emerald-700 border-emerald-500 text-white'
+                      : 'bg-slate-800 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  {room.show_vote_result ? '👁️ 全員に結果公開中（非表示にする）' : '👁️‍🗨️ 全員に結果を公開する'}
+                </button>
+                <button
+                  onClick={async () => {
+                    await supabase.from('players').update({ vote_target_id: null }).eq('room_id', roomId);
+                    await supabase.from('rooms').update({ show_vote_result: false }).eq('id', roomId);
+                  }}
+                  className="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700"
+                >
+                  投票をリセット
+                </button>
+              </div>
             </div>
-            {voteRanking.length === 0 ? (
-              <p className="text-sm text-slate-400">まだ誰も投票していません</p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {voteRanking.map(({ target, count, voterNames }) => (
-                  <div key={target.id} className="bg-slate-800 p-3 rounded-lg border border-slate-700 flex justify-between items-center gap-2">
-                    <div>
-                      <div className="font-bold text-base">
-                        {target.name} <span className="text-amber-400 ml-1">({count}票)</span>
-                      </div>
-                      <div className="text-xs text-slate-400 mt-0.5">投票者: {voterNames.join('、')}</div>
-                    </div>
-                    <button
-                      onClick={() => executeVote(target)}
-                      className="bg-red-600 hover:bg-red-500 px-3 py-1.5 rounded text-xs font-bold shrink-0"
-                    >
-                      処刑する
-                    </button>
-                  </div>
-                ))}
+
+            {unvotedPlayers.length > 0 && (
+              <div className="text-xs text-slate-400">
+                未投票（終了時に自動でスキップ扱い）：{unvotedPlayers.map((p) => p.name).join('、')}
               </div>
             )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {voteRanking.map(({ target, count, voterNames }) => (
+                <div key={target.id} className="bg-slate-800 p-3 rounded-lg border border-slate-700 flex justify-between items-center gap-2">
+                  <div>
+                    <div className="font-bold text-base">
+                      {target.name} <span className="text-amber-400 ml-1">({count}票)</span>
+                    </div>
+                    <div className="text-xs text-slate-400 mt-0.5">投票者: {voterNames.join('、')}</div>
+                  </div>
+                  <button
+                    onClick={() => executeVote(target)}
+                    className="bg-red-600 hover:bg-red-500 px-3 py-1.5 rounded text-xs font-bold shrink-0"
+                  >
+                    処刑する
+                  </button>
+                </div>
+              ))}
+
+              {(skipVoters.length > 0 || unvotedPlayers.length > 0) && (
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-600 flex justify-between items-center gap-2">
+                  <div>
+                    <div className="font-bold text-base text-slate-200">
+                      ⏭️ スキップ <span className="text-sky-400 ml-1">({skipVoters.length}票{unvotedPlayers.length > 0 ? ` + 未投票${unvotedPlayers.length}` : ''})</span>
+                    </div>
+                    {skipVoters.length > 0 && (
+                      <div className="text-xs text-slate-400 mt-0.5">選択者: {skipVoters.map((v) => v.name).join('、')}</div>
+                    )}
+                  </div>
+                  <button
+                    onClick={executeSkip}
+                    className="bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded text-xs font-bold shrink-0"
+                  >
+                    処刑なしで確定
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
         {room.status === 'waiting' && (
           <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
-            <h2 className="text-lg font-bold">ゲーム開始設定</h2>
+            <div className="text-lg font-bold">ゲーム開始設定</div>
             {room.mode === 'standard' ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {(Object.keys(ROLES) as RoleId[]).map((roleKey) => (
@@ -261,10 +386,9 @@ export default function GmDashboard() {
             </button>
           </div>
         )}
-
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-slate-900 p-4 rounded-xl border border-slate-800">
-            <h2 className="text-lg font-bold mb-3">参加者一覧（リアルタイム・全役職表示）</h2>
+            <div className="text-lg font-bold mb-3">参加者一覧（リアルタイム・全役職表示）</div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -313,7 +437,7 @@ export default function GmDashboard() {
           </div>
 
           <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-col max-h-[650px]">
-            <h2 className="text-lg font-bold mb-3">行動タイムライン（リアルタイム）</h2>
+            <div className="text-lg font-bold mb-3">行動タイムライン（リアルタイム）</div>
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
               {logs.map((log) => (
                 <div key={log.id} className="bg-slate-800/80 p-3 rounded-lg text-sm border-l-4 border-amber-500">
@@ -323,7 +447,9 @@ export default function GmDashboard() {
                   <div>{log.message}</div>
                 </div>
               ))}
-              {logs.length === 0 && <p className="text-slate-500 text-sm">まだ行動履歴はありません</p>}
+              {logs.length === 0 && (
+                <p className="text-slate-500 text-sm">まだ行動履歴はありません</p>
+              )}
             </div>
           </div>
         </div>
