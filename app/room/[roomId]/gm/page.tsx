@@ -57,23 +57,7 @@ if (m) setMessages(m);
     return () => clearInterval(timer);
   }, [room?.is_meeting, room?.meeting_end_at]);
 
-  useEffect(() => {
-    const handleClose = () => {
-      const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rooms?id=eq.${roomId}`;
-      const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-      fetch(url, {
-        method: 'DELETE',
-        headers: {
-          apikey: key,
-          Authorization: `Bearer ${key}`,
-        },
-        keepalive: true,
-      });
-    };
-
-    window.addEventListener('pagehide', handleClose);
-    return () => window.removeEventListener('pagehide', handleClose);
-  }, [roomId]);
+  
 
       const handleDissolveRoom = async () => {
     if (!confirm('本当に部屋を解散しますか？全プレイヤーが強制退出になります。')) return;
