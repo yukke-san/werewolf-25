@@ -16,6 +16,8 @@ export default function PlayerScreen() {
   const [voteTarget, setVoteTarget] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [actionResult, setActionResult] = useState<string | null>(null);
+  const [messages, setMessages] = useState<any[]>([]);
+  const [chatText, setChatText] = useState('');
 
     const fetchAll = async () => {
     const myId = localStorage.getItem('playerId');
@@ -29,7 +31,9 @@ export default function PlayerScreen() {
     }
 
     const { data: p } = await supabase.from('players').select('*').eq('room_id', roomId).order('created_at');
-    setRoom(r);
+    const { data: m } = await supabase.from('messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true });
+if (m) setMessages(m);
+      setRoom(r);
     if (p) {
       setPlayers(p);
       const foundMe = p.find((x) => x.id === myId) || null;
@@ -49,6 +53,7 @@ export default function PlayerScreen() {
       .channel(`player-${roomId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `room_id=eq.${roomId}` }, fetchAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}` }, fetchAll)
       .subscribe();
 
     const interval = setInterval(fetchAll, 3000);
@@ -105,6 +110,22 @@ export default function PlayerScreen() {
   };
 
   const handleVote = async () => {
+      const sendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chatText.trim()) return;
+
+    const targetChannel = !me.is_alive ? 'heaven' : myRole?.id === 'werewolf' ? 'wolf' : null;
+    if (!targetChannel) return;
+
+    await supabase.from('messages').insert({
+      room_id: roomId,
+      sender_name: me.name,
+      channel: targetChannel,
+      content: chatText.trim(),
+    });
+    setChatText('');
+  };
+
     if (!voteTarget) return alert('投票先を選択してください');
 
     if (voteTarget === 'skip') {
@@ -480,6 +501,55 @@ export default function PlayerScreen() {
             ))}
           </div>
         </div>
+                        {room.status === 'playing' && (myRole?.id === 'werewolf' || !me.is_alive) && (
+          <div className={`p-4 rounded-xl border space-y-3 ${
+            !me.is_alive ? 'bg-sky-950/60 border-sky-700' : 'bg-red-950/60 border-red-700'
+          }`}>
+            <div className={`font-bold ${!me.is_alive ? 'text-sky-300' : 'text-red-300'}`}>
+              {!me.is_alive ? '👼 天界用チャット（死亡者専用）' : '🐺 人狼用チャット（人狼専用）'}
+            </div>
+
+            <div className="bg-black/40 rounded-lg p-3 h-52 overflow-y-auto space-y-2 border border-white/10">
+              {messages
+                .filter((msg) => {
+                  if (!me.is_alive) return msg.channel === 'heaven' || msg.channel === 'wolf';
+                  return msg.channel === 'wolf';
+                })
+                .map((msg) => (
+                  <div key={msg.id} className="text-sm">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      {msg.channel === 'wolf' && <span className="px-1.5 py-0.2 bg-red-900 text-red-200 rounded">人狼</span>}
+                      {msg.channel === 'heaven' && <span className="px-1.5 py-0.2 bg-sky-900 text-sky-200 rounded">天界</span>}
+                      <span className="font-bold text-slate-200">{msg.sender_name}</span>
+                      <span className="text-slate-400 text-[10px]">
+                        {new Date(msg.created_at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                    <div className="text-white mt-0.5 break-words">{msg.content}</div>
+                  </div>
+                ))}
+            </div>
+
+            <form onSubmit={sendMessage} className="flex gap-2">
+              <input
+                type="text"
+                value={chatText}
+                onChange={(e) => setChatText(e.target.value)}
+                placeholder={!me.is_alive ? '天界チャットに送信...' : '仲間の人狼に送信...'}
+                className="flex-1 bg-black/50 border border-white/20 rounded-lg px-3 py-2 text-sm text-white"
+              />
+              <button
+                type="submit"
+                className={`px-4 py-2 rounded-lg text-sm font-bold shrink-0 ${
+                  !me.is_alive ? 'bg-sky-600 hover:bg-sky-500' : 'bg-red-600 hover:bg-red-500'
+                }`}
+              >
+                送信
+              </button>
+            </form>
+          </div>
+        )}
+
       </div>
     </div>
   );
