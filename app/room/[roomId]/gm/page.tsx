@@ -33,7 +33,7 @@ export default function GmDashboard() {
 
     return () => { supabase.removeChannel(channel); };
   }, [roomId]);
-  // ブラウザ（タブ）を閉じたら自動で部屋を解散（削除）する
+
   useEffect(() => {
     const handleClose = () => {
       const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rooms?id=eq.${roomId}`;
@@ -90,8 +90,20 @@ export default function GmDashboard() {
       }
     }
 
-    await supabase.from('rooms').update({ status: 'playing', role_counts: counts }).eq('id', roomId);
+    await supabase.from('rooms').update({ status: 'playing', role_counts: counts, is_meeting: false }).eq('id', roomId);
     await supabase.from('logs').insert({ room_id: roomId, day: 1, message: '🎮 ゲームが開始されました（役職配布完了）' });
+  };
+
+  const toggleMeeting = async () => {
+    const nextMeetingState = !room.is_meeting;
+    await supabase.from('rooms').update({ is_meeting: nextMeetingState }).eq('id', roomId);
+    await supabase.from('logs').insert({
+      room_id: roomId,
+      day: room.day,
+      message: nextMeetingState
+        ? `🗣️ ${room.day}日目の会議が開始されました`
+        : `🔔 ${room.day}日目の会議が終了しました`,
+    });
   };
 
   const toggleAlive = async (player: any) => {
@@ -119,13 +131,13 @@ export default function GmDashboard() {
       cursed_tonight: false,
     }).eq('room_id', roomId);
 
-    await supabase.from('rooms').update({ day: nextDay }).eq('id', roomId);
+    await supabase.from('rooms').update({ day: nextDay, is_meeting: false }).eq('id', roomId);
     await supabase.from('logs').insert({ room_id: roomId, day: nextDay, message: `🌅 ${nextDay}日目の朝を迎えました` });
   };
 
   if (!room) return <div className="p-8 text-white bg-slate-950 min-h-screen">読み込み中...</div>;
 
-  return (
+    return (
     <div className="min-h-screen bg-slate-950 text-white p-4 md:p-6">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-4">
@@ -139,8 +151,20 @@ export default function GmDashboard() {
             </h1>
           </div>
           {room.status === 'playing' && (
-            <div className="flex items-center gap-3">
-              <span className="text-lg font-bold bg-slate-800 px-4 py-2 rounded-lg">現在: {room.day}日目</span>
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <span className="text-base font-bold bg-slate-800 px-3 py-2 rounded-lg">
+                現在: {room.day}日目 {room.is_meeting ? '（🗣️ 会議中）' : ''}
+              </span>
+              <button
+                onClick={toggleMeeting}
+                className={`px-4 py-2 rounded-lg font-bold transition ${
+                  room.is_meeting
+                    ? 'bg-amber-600 hover:bg-amber-500 text-white'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                }`}
+              >
+                {room.is_meeting ? '会議を終了する' : '会議を開始する'}
+              </button>
               <button onClick={advanceDay} className="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-lg font-bold">
                 次の日へ進める
               </button>
