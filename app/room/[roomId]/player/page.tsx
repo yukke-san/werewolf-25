@@ -1,83 +1,52 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { supabase, ROLES, RoleId, killPlayerWithChain } from '../../../../lib/gameLogic';
+import { supabase, ROLES, RoleId, assignYaminabeRoles, killPlayerWithChain } from '../../../../lib/gameLogic';
 
-export default function PlayerScreen() {
+export default function GmDashboard() {
   const { roomId } = useParams<{ roomId: string }>();
   const router = useRouter();
   const [room, setRoom] = useState<any>(null);
   const [players, setPlayers] = useState<any[]>([]);
-  const [me, setMe] = useState<any>(null);
-  const [hideAbility, setHideAbility] = useState(false);
-  const [hideRole, setHideRole] = useState(false);
-  const [selectedTarget, setSelectedTarget] = useState('');
-  const [voteTarget, setVoteTarget] = useState('');
-  const [timeLeft, setTimeLeft] = useState<number | null>(null);
-  const [actionResult, setActionResult] = useState<string | null>(null);
+  const [logs, setLogs] = useState<any[]>([]);
   const [messages, setMessages] = useState<any[]>([]);
-  const [chatText, setChatText] = useState('');
-
-      const kickToHome = (msg: string) => {
-    localStorage.removeItem('playerId');
-    alert(msg);
-    window.location.href = '/';
-  };
+  const [gmChatText, setGmChatText] = useState('');
+  const [gmChatChannel, setGmChatChannel] = useState<'wolf' | 'heaven'>('wolf');
+  const [meetingMinutes, setMeetingMinutes] = useState<number>(3);
+  const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [counts, setCounts] = useState<Record<RoleId, number>>({
+    villager: 0, seer: 0, medium: 0, bodyguard: 0, hunter: 0, dictator: 0, freemason: 0,
+    werewolf: 0, insider: 0, traitor: 0, fox: 0, lover: 0,
+  });
 
   const fetchAll = async () => {
-    const myId = localStorage.getItem('playerId');
-
-    const { data: r, error } = await supabase.from('rooms').select('*').eq('id', roomId).single();
-    if (error || !r || r.status === 'dissolved') {
-      kickToHome('部屋が解散されました。');
-      return;
-    }
-
+    const { data: r } = await supabase.from('rooms').select('*').eq('id', roomId).single();
     const { data: p } = await supabase.from('players').select('*').eq('room_id', roomId).order('created_at');
+    const { data: l } = await supabase.from('logs').select('*').eq('room_id', roomId).order('created_at', { ascending: false });
+    if (r) setRoom(r);
+    if (p) setPlayers(p);
+    if (l) setLogs(l);
     const { data: m } = await supabase.from('messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true });
-    setRoom(r);
     if (m) setMessages(m);
-    if (p) {
-      setPlayers(p);
-      const foundMe = p.find((x) => x.id === myId) || null;
-      if (myId && !foundMe) {
-        kickToHome('GMにより部屋から強制退出させられました。');
-        return;
-      }
-      setMe(foundMe);
-    }
   };
 
   useEffect(() => {
     fetchAll();
     const channel = supabase
-      .channel(`player-${roomId}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` },
-        (payload: any) => {
-          if (payload.eventType === 'DELETE' || payload.new?.status === 'dissolved') {
-            kickToHome('部屋が解散されました。');
-            return;
-          }
-          fetchAll();
-        }
-      )
+      .channel(`gm-${roomId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `room_id=eq.${roomId}` }, fetchAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'logs', filter: `room_id=eq.${roomId}` }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}` }, fetchAll)
       .subscribe();
 
-    const interval = setInterval(fetchAll, 1000);
+    const interval = setInterval(fetchAll, 3000);
 
     return () => {
       supabase.removeChannel(channel);
       clearInterval(interval);
     };
   }, [roomId]);
-
-
-  
-
 
   useEffect(() => {
     if (!room?.is_meeting || !room?.meeting_end_at) {
@@ -87,14 +56,18 @@ export default function PlayerScreen() {
     const updateTimer = () => {
       const diff = Math.max(0, Math.floor((new Date(room.meeting_end_at).getTime() - Date.now()) / 1000));
       setTimeLeft(diff);
-      if (diff === 0 && me?.is_alive && !me?.vote_target_id) {
-        supabase.from('players').update({ vote_target_id: 'skip' }).eq('id', me.id);
-      }
     };
     updateTimer();
     const timer = setInterval(updateTimer, 1000);
     return () => clearInterval(timer);
-  }, [room?.is_meeting, room?.meeting_end_at, me?.id, me?.is_alive, me?.vote_target_id]);
+  }, [room?.is_meeting, room?.meeting_end_at]);
+
+  const handleDissolveRoom = async () => {
+    if (!confirm('本当に部屋を解散しますか？全プレイヤーが強制退出になります。')) return;
+    await supabase.from('rooms').update({ status: 'dissolved' }).eq('id', roomId);
+    window.location.href = '/';
+  };
+
 
   if (!room || !me) return <div className="p-8 text-white bg-slate-900 min-h-screen">読み込み中...</div>;
 
