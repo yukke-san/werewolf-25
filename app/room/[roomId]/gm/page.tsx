@@ -119,6 +119,12 @@ export default function GmDashboard() {
     }
   };
 
+  const executeVote = async (target: any) => {
+    if (!confirm(`${target.name} を投票で処刑しますか？`)) return;
+    await killPlayerWithChain(roomId, room.day, target.id, '投票による処刑');
+    await supabase.from('players').update({ vote_target_id: null }).eq('room_id', roomId);
+  };
+
   const advanceDay = async () => {
     const nextDay = room.day + 1;
     const cursedFoxes = players.filter((p) => p.is_alive && p.cursed_tonight);
@@ -129,6 +135,7 @@ export default function GmDashboard() {
       used_ability_today: false,
       protected_tonight: false,
       cursed_tonight: false,
+      vote_target_id: null,
     }).eq('room_id', roomId);
 
     await supabase.from('rooms').update({ day: nextDay, is_meeting: false }).eq('id', roomId);
@@ -137,7 +144,17 @@ export default function GmDashboard() {
 
   if (!room) return <div className="p-8 text-white bg-slate-950 min-h-screen">読み込み中...</div>;
 
-    return (
+  const alivePlayers = players.filter((p) => p.is_alive);
+  const voteRanking = alivePlayers
+    .map((target) => {
+      const voters = alivePlayers.filter((v) => v.vote_target_id === target.id);
+      return { target, count: voters.length, voterNames: voters.map((v) => v.name) };
+    })
+    .filter((item) => item.count > 0)
+    .sort((a, b) => b.count - a.count);
+  const votedCount = alivePlayers.filter((p) => p.vote_target_id).length;
+
+  return (
     <div className="min-h-screen bg-slate-950 text-white p-4 md:p-6">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-4">
@@ -171,6 +188,46 @@ export default function GmDashboard() {
             </div>
           )}
         </div>
+
+        {room.status === 'playing' && (
+          <div className="bg-slate-900 p-4 rounded-xl border border-sky-800/60 space-y-3">
+            <div className="flex justify-between items-center">
+              <h2 className="text-lg font-bold text-sky-400">
+                🗳️ 投票集計（投票済み: {votedCount} / {alivePlayers.length}人）
+              </h2>
+              <button
+                onClick={async () => {
+                  await supabase.from('players').update({ vote_target_id: null }).eq('room_id', roomId);
+                }}
+                className="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded border border-slate-700"
+              >
+                投票をリセット
+              </button>
+            </div>
+            {voteRanking.length === 0 ? (
+              <p className="text-sm text-slate-400">まだ誰も投票していません</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {voteRanking.map(({ target, count, voterNames }) => (
+                  <div key={target.id} className="bg-slate-800 p-3 rounded-lg border border-slate-700 flex justify-between items-center gap-2">
+                    <div>
+                      <div className="font-bold text-base">
+                        {target.name} <span className="text-amber-400 ml-1">({count}票)</span>
+                      </div>
+                      <div className="text-xs text-slate-400 mt-0.5">投票者: {voterNames.join('、')}</div>
+                    </div>
+                    <button
+                      onClick={() => executeVote(target)}
+                      className="bg-red-600 hover:bg-red-500 px-3 py-1.5 rounded text-xs font-bold shrink-0"
+                    >
+                      処刑する
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {room.status === 'waiting' && (
           <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
