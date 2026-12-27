@@ -8,7 +8,7 @@ import { supabase, ROLES, RoleId, killPlayerWithChain } from '../../../../lib/ga
 export default function PlayerScreen() {
   const { roomId } = useParams<{ roomId: string }>();
   const router = useRouter();
- = useState<any>(null);
+ const [room, setRoom] = useState<any>(null);
   const [players, setPlayers] = useState<any[]>([]);
   const [me, setMe] = useState<any>(null);
   const [hideAbility, setHideAbility] = useState(false);
