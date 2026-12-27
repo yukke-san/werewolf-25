@@ -26,6 +26,8 @@ export default function GmDashboard() {
     if (r) setRoom(r);
     if (p) setPlayers(p);
     if (l) setLogs(l);
+  const { data: m } = await supabase.from('messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true });
+if (m) setMessages(m);
   };
 
   useEffect(() => {
@@ -35,6 +37,7 @@ export default function GmDashboard() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `room_id=eq.${roomId}` }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'logs', filter: `room_id=eq.${roomId}` }, fetchAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}` }, fetchAll)
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
@@ -91,6 +94,18 @@ export default function GmDashboard() {
       day: room.day,
       message: `🚪 GM操作により ${player.name} が強制退出しました`,
     });
+      const sendGmMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!gmChatText.trim()) return;
+    await supabase.from('messages').insert({
+      room_id: roomId,
+      sender_name: '👑 GM',
+      channel: gmChatChannel,
+      content: gmChatText.trim(),
+    });
+    setGmChatText('');
+  };
+
   };
 
 
@@ -576,6 +591,81 @@ export default function GmDashboard() {
             </div>
           </div>
         </div>
+                <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-3">
+          <div className="flex flex-wrap justify-between items-center gap-2">
+            <div className="text-lg font-bold text-emerald-400">💬 チャット監視（人狼用・天界用）</div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setGmChatChannel('wolf')}
+                className={`px-3 py-1 rounded text-xs font-bold ${
+                  gmChatChannel === 'wolf' ? 'bg-red-600 text-white' : 'bg-slate-800 text-slate-400'
+                }`}
+              >
+                🐺 人狼チャットに送信
+              </button>
+              <button
+                type="button"
+                onClick={() => setGmChatChannel('heaven')}
+                className={`px-3 py-1 rounded text-xs font-bold ${
+                  gmChatChannel === 'heaven' ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-400'
+                }`}
+              >
+                👼 天界チャットに送信
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-slate-950/80 p-3 rounded-lg border border-red-900/50 flex flex-col h-60">
+              <div className="text-xs font-bold text-red-400 mb-2">🐺 人狼用チャット（リアルタイム）</div>
+              <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+                {messages.filter((m) => m.channel === 'wolf').map((msg) => (
+                  <div key={msg.id} className="text-sm bg-red-950/30 p-2 rounded">
+                    <div className="text-xs text-red-300 font-bold">
+                      {msg.sender_name}{' '}
+                      <span className="text-slate-500 font-normal">
+                        {new Date(msg.created_at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                    <div className="text-slate-100 mt-0.5 break-words">{msg.content}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-slate-950/80 p-3 rounded-lg border border-sky-900/50 flex flex-col h-60">
+              <div className="text-xs font-bold text-sky-400 mb-2">👼 天界用チャット（死亡者・リアルタイム）</div>
+              <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+                {messages.filter((m) => m.channel === 'heaven').map((msg) => (
+                  <div key={msg.id} className="text-sm bg-sky-950/30 p-2 rounded">
+                    <div className="text-xs text-sky-300 font-bold">
+                      {msg.sender_name}{' '}
+                      <span className="text-slate-500 font-normal">
+                        {new Date(msg.created_at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                    <div className="text-slate-100 mt-0.5 break-words">{msg.content}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <form onSubmit={sendGmMessage} className="flex gap-2">
+            <input
+              type="text"
+              value={gmChatText}
+              onChange={(e) => setGmChatText(e.target.value)}
+              placeholder={gmChatChannel === 'wolf' ? '🐺 人狼用チャットにGMとして送信...' : '👼 天界用チャットにGMとして送信...'}
+              className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"
+            />
+            <button type="submit" className="bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-lg text-sm font-bold shrink-0">
+              送信
+            </button>
+          </form>
+        </div>
+
       </div>
     </div>
   );
