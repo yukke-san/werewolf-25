@@ -9,6 +9,9 @@ export default function GmDashboard() {
   const [room, setRoom] = useState<any>(null);
   const [players, setPlayers] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
+    const [messages, setMessages] = useState<any[]>([]);
+  const [gmChatText, setGmChatText] = useState('');
+  const [gmChatChannel, setGmChatChannel] = useState<'wolf' | 'heaven'>('wolf');
   const [meetingMinutes, setMeetingMinutes] = useState<number>(3);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [counts, setCounts] = useState<Record<RoleId, number>>({
