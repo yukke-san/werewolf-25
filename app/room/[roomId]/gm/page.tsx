@@ -244,7 +244,44 @@ export default function GmDashboard() {
   const skipVoters = alivePlayers.filter((v) => v.vote_target_id === 'skip');
   const unvotedPlayers = alivePlayers.filter((v) => !v.vote_target_id);
   const votedCount = alivePlayers.filter((p) => p.vote_target_id).length;
-    return (
+  const aliveWolves = alivePlayers.filter((p) => p.role === 'werewolf').length;
+  const aliveFoxes = alivePlayers.filter((p) => p.role === 'fox').length;
+  const aliveLovers = alivePlayers.filter((p) => p.role === 'lover').length;
+  const aliveHumans = alivePlayers.filter((p) => p.role !== 'werewolf' && p.role !== 'fox').length;
+
+  const getSuggestedWinner = () => {
+    if (room.status !== 'playing' || players.length === 0) return null;
+    if (aliveWolves === 0) {
+      if (aliveLovers > 0) return '恋人陣営';
+      if (aliveFoxes > 0) return '妖狐（第三陣営）';
+      return '村人陣営';
+    }
+    if (aliveWolves >= aliveHumans) {
+      if (aliveLovers > 0) return '恋人陣営';
+      if (aliveFoxes > 0) return '妖狐（第三陣営）';
+      return '人狼陣営';
+    }
+    return null;
+  };
+
+  const suggestedWinner = getSuggestedWinner();
+
+  const announceWinner = async (winnerTeam: string) => {
+    if (!confirm(`「${winnerTeam}の勝利」を全プレイヤーに発表しますか？`)) return;
+    await supabase.from('rooms').update({
+      status: 'finished',
+      winner: winnerTeam,
+      is_meeting: false,
+      meeting_end_at: null,
+    }).eq('id', roomId);
+    await supabase.from('logs').insert({
+      room_id: roomId,
+      day: room.day,
+      message: `🏆 ゲーム終了！【${winnerTeam}】の勝利が発表されました！`,
+    });
+  };
+
+  return (
     <div className="min-h-screen bg-slate-950 text-white p-4 md:p-6">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-4">
@@ -304,6 +341,48 @@ export default function GmDashboard() {
             </button>
           </div>
         </div>
+        {room.status === 'finished' && room.winner && (
+          <div className="bg-gradient-to-r from-amber-900 via-yellow-800 to-amber-900 border-2 border-amber-400 p-5 rounded-xl text-center shadow-lg">
+            <div className="text-sm font-bold text-amber-200">ゲーム終了（全プレイヤーに公開中）</div>
+            <div className="text-3xl font-extrabold text-white mt-1">🏆 {room.winner} の勝利！</div>
+          </div>
+        )}
+
+        {room.status === 'playing' && (
+          <div className={`p-4 rounded-xl border space-y-3 ${
+            suggestedWinner
+              ? 'bg-amber-950/80 border-amber-400 animate-pulse'
+              : 'bg-slate-900 border-slate-800'
+          }`}>
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <div className="font-bold text-base text-amber-300">
+                {suggestedWinner
+                  ? `⚠️ 勝利条件を満たしました：【${suggestedWinner}の勝利】`
+                  : `🏆 勝敗発表（生存：人間${aliveHumans} / 人狼${aliveWolves} / 妖狐${aliveFoxes} / 恋人${aliveLovers}）`}
+              </div>
+              {suggestedWinner && (
+                <button
+                  onClick={() => announceWinner(suggestedWinner)}
+                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 rounded-lg font-extrabold text-sm shadow"
+                >
+                  「{suggestedWinner}の勝利」を発表する
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <span className="text-xs text-slate-400 self-center mr-1">手動で発表：</span>
+              {['村人陣営', '人狼陣営', '妖狐（第三陣営）', '恋人陣営'].map((team) => (
+                <button
+                  key={team}
+                  onClick={() => announceWinner(team)}
+                  className="bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-1.5 rounded text-xs font-bold"
+                >
+                  {team}勝利
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {room.status === 'playing' && (
           <div className="bg-slate-900 p-4 rounded-xl border border-sky-800/60 space-y-3">
