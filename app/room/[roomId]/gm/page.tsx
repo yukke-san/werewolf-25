@@ -77,17 +77,22 @@ if (m) setMessages(m);
       message: `🚪 GM操作により ${player.name} が強制退出しました`,
     });
   };
-    const sendGmMessage = async (e: React.FormEvent) => {
+      const sendGmMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!gmChatText.trim()) return;
-    await supabase.from('messages').insert({
+    const { error } = await supabase.from('messages').insert({
       room_id: roomId,
       sender_name: '👑 GM',
       channel: gmChatChannel,
       content: gmChatText.trim(),
     });
+    if (error) {
+      alert('チャット送信エラー: ' + error.message);
+      return;
+    }
     setGmChatText('');
   };
+
 
 
 
