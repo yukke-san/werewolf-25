@@ -17,6 +17,7 @@ export default function PlayerDashboard() {
   const [actionResult, setActionResult] = useState<string | null>(null);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [hideRole, setHideRole] = useState<boolean>(false);
+  const [hideAbility, setHideAbility] = useState<boolean>(false);
   const fetchAll = async () => {
     const myId = localStorage.getItem('playerId');
     const { data: r } = await supabase.from('rooms').select('*').eq('id', roomId).single();
