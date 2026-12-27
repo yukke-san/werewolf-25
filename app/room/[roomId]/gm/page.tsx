@@ -75,19 +75,19 @@ export default function GmDashboard() {
     router.push('/');
   };
 
-  const handleBanPlayer = async (player: any) => {
-    if (!confirm(`${player.name} をBAN（強制追放・再入室禁止）にしますか？`)) return;
-    const currentBanned: string[] = room.banned_names || [];
-    const updatedBanned = Array.from(new Set([...currentBanned, player.name]));
-
-    await supabase.from('rooms').update({ banned_names: updatedBanned }).eq('id', roomId);
+  
+  const handleKickPlayer = async (player: any) => {
+    if (!confirm(`${player.name} を強制退出させますか？`)) return;
     await supabase.from('players').delete().eq('id', player.id);
     await supabase.from('logs').insert({
       room_id: roomId,
       day: room.day,
-      message: `🚫 GM操作により ${player.name} がBAN（追放）されました`,
+      message: `🚪 GM操作により ${player.name} が強制退出しました`,
     });
   };
+
+
+  
   const handleStartGame = async () => {
     if (players.length === 0) return alert('参加者がいません');
 
@@ -461,7 +461,7 @@ export default function GmDashboard() {
                               onClick={() => handleBanPlayer(p)}
                               className="px-2.5 py-1 rounded text-xs font-bold bg-slate-700 hover:bg-slate-600 text-red-300 border border-red-800/60"
                             >
-                              BAN
+                              強制退出
                             </button>
                           </div>
                         </td>
